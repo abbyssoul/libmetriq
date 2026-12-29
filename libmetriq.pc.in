@@ -1,0 +1,10 @@
+prefix=${pcfiledir}/@METRIQ_PREFIX_RELATIVE@
+libdir=${prefix}/@CMAKE_INSTALL_LIBDIR@
+includedir=${prefix}/@CMAKE_INSTALL_INCLUDEDIR@
+
+Name: @PROJECT_NAME@
+Description: @PROJECT_DESCRIPTION@
+Version: @METRIQ_VERSION@
+
+Libs: -L${libdir} -l@PROJECT_NAME@
+Cflags: -I${includedir}
