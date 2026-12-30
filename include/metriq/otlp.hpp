@@ -111,6 +111,7 @@ public:
 	[[nodiscard]] std::string take();
 
 private:
+	void addAttributes(Attributes attributes);
 	void beginPoint(Attributes attributes);
 	void addInteger(Attributes attributes, std::uint64_t value);
 

@@ -82,6 +82,22 @@ TEST(TestOtlp, namesCanNotBreakTheText) {
 }
 
 
+// std::format of Apple's clang 21 ends the program.
+TEST(TestOtlp, longTexts) {
+	for (auto const size : {255U, 256U, 257U, 1000U, 100000U}) {
+		auto const text   = std::string(size, 'x');
+		auto       writer = makeWriter({text, "1", "2", text});
+		writer.beginMetric(text, "1", Writer::Kind::Gauge);
+		writer.number({{"for", text}}, 1U);
+		writer.endMetric();
+		auto const all = writer.take();
+		EXPECT_NE(std::string::npos, all.find(R"({"key":"host.name","value":{"stringValue":")" + text + R"("}})"));
+		EXPECT_NE(std::string::npos, all.find(R"({"name":")" + text + "." + text + R"(","unit":"1",)"));
+		EXPECT_NE(std::string::npos, all.find(R"({"key":"for","value":{"stringValue":")" + text + R"("}})"));
+	}
+}
+
+
 TEST(TestOtlp, severalNumbersOfAMetric) {
 	auto writer = makeWriter();
 	writer.beginMetric("io", "By", Writer::Kind::Total);

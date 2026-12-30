@@ -25,6 +25,8 @@ using namespace metriq;
 
 namespace {
 
+/// Only for numbers and names. Texts of any length are added as they are, see addAttributes(): std::format of Apple's
+/// clang 21 ends the program if one is long.
 template <typename... Args>
 void
 append(std::string& text, std::format_string<Args...> format, Args&&... args) {
@@ -66,18 +68,26 @@ Writer::Writer(Resource const& resource, Period const& period)
 	, _times{std::format(R"("startTimeUnixNano":"{}","timeUnixNano":"{}")", sinceEpoch(period.startedAt),
 						 sinceEpoch(period.now))} {
 	_text.reserve(std::size_t{64} * 1024U);
-	append(_text, R"({{"resourceMetrics":[{{"resource":{{"attributes":[)");
-	append(_text, R"({{"key":"service.name","value":{{"stringValue":"{}"}}}},)", _prefix);
-	append(_text, R"({{"key":"service.version","value":{{"stringValue":"{}"}}}},)", escape(resource.version));
-	append(_text, R"({{"key":"service.instance.id","value":{{"stringValue":"{}"}}}},)", escape(resource.instance));
-	append(_text, R"({{"key":"host.name","value":{{"stringValue":"{}"}}}}]}},)", escape(resource.host));
-	append(_text, R"("scopeMetrics":[{{"scope":{{"name":"{}"}},"metrics":[)", _prefix);
+	_text += R"({"resourceMetrics":[{"resource":{)";
+	addAttributes({{"service.name", resource.service},
+				   {"service.version", resource.version},
+				   {"service.instance.id", resource.instance},
+				   {"host.name", resource.host}});
+	_text += R"(},"scopeMetrics":[{"scope":{"name":")";
+	_text += _prefix;
+	_text += R"("},"metrics":[)";
 }
 
 
 void
 Writer::beginMetric(std::string_view name, std::string_view unit, Kind kind) {
-	append(_text, R"({}{{"name":"{}.{}","unit":"{}",)", _isFirstMetric ? "" : ",", _prefix, name, unit);
+	_text += _isFirstMetric ? R"({"name":")" : R"(,{"name":")";
+	_text += _prefix;
+	_text += '.';
+	_text += name;
+	_text += R"(","unit":")";
+	_text += unit;
+	_text += R"(",)";
 	_isFirstMetric = false;
 	_isFirstPoint  = true;
 	// 2: totals since the start, and not since the last time
@@ -103,15 +113,28 @@ Writer::endMetric() {
 
 
 void
-Writer::beginPoint(Attributes attributes) {
-	_text += _isFirstPoint ? R"({"attributes":[)" : R"(,{"attributes":[)";
-	_isFirstPoint = false;
-	auto isFirst  = true;
+Writer::addAttributes(Attributes attributes) {
+	_text += R"("attributes":[)";
+	auto isFirst = true;
 	for (auto const& [name, value] : attributes) {
-		append(_text, R"({}{{"key":"{}","value":{{"stringValue":"{}"}}}})", isFirst ? "" : ",", name, escape(value));
+		_text += isFirst ? R"({"key":")" : R"(,{"key":")";
+		_text += name;
+		_text += R"(","value":{"stringValue":")";
+		_text += escape(value);
+		_text += R"("}})";
 		isFirst = false;
 	}
-	append(_text, "],{}", _times);
+	_text += ']';
+}
+
+
+void
+Writer::beginPoint(Attributes attributes) {
+	_text += _isFirstPoint ? "{" : ",{";
+	_isFirstPoint = false;
+	addAttributes(attributes);
+	_text += ',';
+	_text += _times;
 }
 
 
@@ -139,8 +162,9 @@ Writer::histogram(Attributes attributes, Histogram const& values) {
 		append(counts, R"({}"{}")", counts.empty() ? "" : ",", count);
 		total += count;
 	}
-	append(_text, R"(,"count":"{}","sum":{},"bucketCounts":[{}],"explicitBounds":[)", total, toSeconds(values.sum()),
-		   counts);
+	append(_text, R"(,"count":"{}","sum":{},"bucketCounts":[)", total, toSeconds(values.sum()));
+	_text += counts;
+	_text += R"(],"explicitBounds":[)";
 	auto isFirst = true;
 	for (auto const bound : Histogram::Bounds) {
 		append(_text, "{}{}", isFirst ? "" : ",", toSeconds(std::chrono::microseconds{bound}));
